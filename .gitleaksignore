@@ -1,0 +1,13 @@
+# False positives in the committed release bundles under plugin/scripts/.
+#
+# These files are minified build output (esbuild), not hand-written source.
+# The hit below is a base64-encoded X.509 SubjectPublicKeyInfo fragment that
+# node-forge inlines for certificate verification - a public key, not a secret.
+# The same pattern is present in the upstream 17.20.1 release bundle and in
+# origin/main, so it is not introduced by any local change.
+#
+# The fingerprint carries the line number: it stays stable for a given build of
+# given sources, and shifts when upstream changes the bundle. A shifted
+# fingerprint means this entry no longer applies and the commit is refused
+# again - the safe direction.
+plugin/scripts/server-service.cjs:generic-api-key:1190
