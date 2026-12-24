@@ -2366,7 +2366,7 @@ function redactJsonStrings(value, config2 = getRedactionConfig()) {
   };
   return walk(value);
 }
-var GENERIC_VALUE_CLASS, GENERIC_VALUE, OPTIONAL_QUOTE, BOUNDED_SPACE, BARE_TOKEN_KEY, ESCAPED_QUOTE, STRING_EDGE, ASSIGNMENT_START, LINE_START, LINE_END, GENERIC_TOKEN_REGEX, ESCAPED_WHITESPACE_OR_WORD_BOUNDARY, COOKIE_VALUE_CHAR, PREFILTER_COOKIE, PREFILTER_AWS_SECRET, PREFILTER_AWS_SESSION, PREFILTER_GITHUB_PAT, PREFILTER_GITLAB, PREFILTER_SLACK_WEBHOOK, PREFILTER_DISCORD_WEBHOOK, PREFILTER_GENERIC_PASSWORD, PREFILTER_GENERIC_TOKEN, PREFILTER_AUTHORIZATION, PREFILTER_BEARER, PREFILTER_BASIC, REDACTION_PREFILTERS, BUILTIN_REDACTION_PATTERNS, GENERIC_REDACTION_PATTERNS, BUILTIN_COMPILED_PATTERNS, GENERIC_COMPILED_PATTERNS, CREDENTIAL_READER_PATTERN_NAME, CREDENTIAL_READER_MARKER, SEGMENT, GAP, OPTIONS, CREDENTIAL_READER_COMMANDS, MAX_INPUT_CHARS, OVERLAP_CHARS, MATCH_CONTEXT_CHARS, customPatternCache, warnedCustomPatterns, cachedConfig, cacheStamp, CACHE_TTL_MS, lastLoadedConfig, warnedUnreadableSettings, BUILTINS_ONLY, REDACTION_REQUESTED_IN_RAW, GENERIC_PASSWORD_KEY, GENERIC_TOKEN_KEY, WHOLE_GENERIC_VALUE, AUTHORIZATION_KEY, KEYED_BEARER_VALUE, KEYED_BASIC_VALUE, AWS_SESSION_TOKEN_KEY, WHOLE_AWS_SESSION_TOKEN_VALUE, AWS_SECRET_KEY_KEY, WHOLE_AWS_SECRET_KEY_VALUE, COOKIE_KEY;
+var GENERIC_VALUE_CLASS, GENERIC_VALUE, OPTIONAL_QUOTE, BOUNDED_SPACE, BARE_TOKEN_KEY, ESCAPED_QUOTE, STRING_EDGE, ASSIGNMENT_START, LINE_START, LINE_END, GENERIC_TOKEN_REGEX, ESCAPED_WHITESPACE_OR_WORD_BOUNDARY, COOKIE_VALUE_CHAR, WHITESPACE_CHAR, FLAG_B, LINE_CONTINUATION, OPTION_GAP, CURL_PATH_END, COMMAND_END, ESCAPED_SINGLE_QUOTE, SINGLE_QUOTE, NOT_FLAG_B, ESCAPES_STRING_END, ESCAPES_STRING, QUOTED_WORD, CURL_WORDS, CURL_COOKIE_FLAG, COOKIE_LONG_OPTION, COOKIE_OPTION, UNQUOTED_COOKIE_CHAR, CURL_COOKIE_REGEX, PREFILTER_COOKIE, PREFILTER_CURL_COOKIE, PREFILTER_AWS_SECRET, PREFILTER_AWS_SESSION, PREFILTER_GITHUB_PAT, PREFILTER_GITLAB, PREFILTER_SLACK_WEBHOOK, PREFILTER_DISCORD_WEBHOOK, PREFILTER_GENERIC_PASSWORD, PREFILTER_GENERIC_TOKEN, PREFILTER_AUTHORIZATION, PREFILTER_BEARER, PREFILTER_BASIC, REDACTION_PREFILTERS, BUILTIN_REDACTION_PATTERNS, GENERIC_REDACTION_PATTERNS, BUILTIN_COMPILED_PATTERNS, GENERIC_COMPILED_PATTERNS, CREDENTIAL_READER_PATTERN_NAME, CREDENTIAL_READER_MARKER, SEGMENT, GAP, OPTIONS, CREDENTIAL_READER_COMMANDS, MAX_INPUT_CHARS, OVERLAP_CHARS, MATCH_CONTEXT_CHARS, customPatternCache, warnedCustomPatterns, cachedConfig, cacheStamp, CACHE_TTL_MS, lastLoadedConfig, warnedUnreadableSettings, BUILTINS_ONLY, REDACTION_REQUESTED_IN_RAW, GENERIC_PASSWORD_KEY, GENERIC_TOKEN_KEY, WHOLE_GENERIC_VALUE, AUTHORIZATION_KEY, KEYED_BEARER_VALUE, KEYED_BASIC_VALUE, AWS_SESSION_TOKEN_KEY, WHOLE_AWS_SESSION_TOKEN_VALUE, AWS_SECRET_KEY_KEY, WHOLE_AWS_SECRET_KEY_VALUE, COOKIE_KEY;
 var init_redaction = __esm({
   "src/utils/redaction.ts"() {
     "use strict";
@@ -2393,7 +2393,29 @@ var init_redaction = __esm({
     ].join("|"), "gi");
     ESCAPED_WHITESPACE_OR_WORD_BOUNDARY = String.raw`(?:(?<=\\[nrt])|\b)`;
     COOKIE_VALUE_CHAR = String.raw`[^\\\n\r"'\`<]`;
+    WHITESPACE_CHAR = String.raw`(?:\s|\\{1,3}[nrt])`;
+    FLAG_B = "-[A-Zac-z]{0,8}b";
+    LINE_CONTINUATION = String.raw`(?:\\{1,2}|[\^\`])(?:\r?\n|(?:\\r)?\\n)`;
+    OPTION_GAP = String.raw`(?:[ \t]|\\{1,3}t|${LINE_CONTINUATION})`;
+    CURL_PATH_END = String.raw`(?:(?<=[\\/].{4})(?:\.[Ee][Xx][Ee])?\\{0,3}["'](?=${WHITESPACE_CHAR}))?`;
+    COMMAND_END = String.raw`(?:(?<![\\^])[;|&]|(?<![\\^\`](?:\\r|\r)?)(?:\\n|\n))`;
+    ESCAPED_SINGLE_QUOTE = String.raw`(?<=\\)'(?!${WHITESPACE_CHAR})`;
+    SINGLE_QUOTE = String.raw`(?:(?<!\\)'|(?<=\\)'(?=${WHITESPACE_CHAR}))`;
+    NOT_FLAG_B = `(?!${WHITESPACE_CHAR}${FLAG_B})`;
+    ESCAPES_STRING_END = String.raw`(?<=\\\\)'(?=${WHITESPACE_CHAR}(?:[-\\$'"]|https?:|[^\s'"\\]+${WHITESPACE_CHAR}-))`;
+    ESCAPES_STRING = String.raw`\$'(?:${NOT_FLAG_B}(?:[^']|(?<=\\)(?!${ESCAPES_STRING_END})'))*(?:(?<!\\)'|${ESCAPES_STRING_END})`;
+    QUOTED_WORD = String.raw`(?:${ESCAPES_STRING}|(?<!\$)${SINGLE_QUOTE}(?:${NOT_FLAG_B}(?:[^']|${ESCAPED_SINGLE_QUOTE}))*${SINGLE_QUOTE}|"(?:${NOT_FLAG_B}[^"])*")`;
+    CURL_WORDS = String.raw`(?:${NOT_FLAG_B}(?!${COMMAND_END})(?:[^'"]|${ESCAPED_SINGLE_QUOTE}|${QUOTED_WORD}))*`;
+    CURL_COOKIE_FLAG = String.raw`\b[Cc][Uu][Rr][Ll]\b${CURL_PATH_END}${CURL_WORDS}(?:${WHITESPACE_CHAR}(?=${FLAG_B})${CURL_WORDS}){0,2}${WHITESPACE_CHAR}${FLAG_B}${OPTION_GAP}{0,8}`;
+    COOKIE_LONG_OPTION = String.raw`--cookie(?:=|${OPTION_GAP}{1,8})`;
+    COOKIE_OPTION = `(?:${CURL_COOKIE_FLAG}|${COOKIE_LONG_OPTION})`;
+    UNQUOTED_COOKIE_CHAR = String.raw`(?:[^\\\s"'\`<;&|]|(?<=\^)[;&|]|(?:;+[^\s=;&|"'\\<]+)+=)`;
+    CURL_COOKIE_REGEX = new RegExp([
+      String.raw`(?<=["'])(?=[^\s=;"'\\<]+=)(?<=${COOKIE_OPTION}[$^]?\\{0,3}["'])${COOKIE_VALUE_CHAR}{4,}`,
+      String.raw`(?<=${FLAG_B}${OPTION_GAP}{0,8}|${COOKIE_LONG_OPTION})(?=[^\s=;"'\\<$^])(?<=${COOKIE_OPTION})(?=[^\s=;"'\\<$^]+=)${UNQUOTED_COOKIE_CHAR}{4,}`
+    ].join("|"), "g");
     PREFILTER_COOKIE = /cookie/i;
+    PREFILTER_CURL_COOKIE = /curl|--cookie/i;
     PREFILTER_AWS_SECRET = /aws_secret_access_key|secretaccesskey/i;
     PREFILTER_AWS_SESSION = /aws_session_token|sessiontoken/i;
     PREFILTER_GITHUB_PAT = /gh[oprsu]_|github_pat_/;
@@ -2407,6 +2429,7 @@ var init_redaction = __esm({
     PREFILTER_BASIC = /basic/i;
     REDACTION_PREFILTERS = {
       cookie_header: (t) => PREFILTER_COOKIE.test(t),
+      curl_cookie: (t) => PREFILTER_CURL_COOKIE.test(t),
       url_credentials: (t) => t.includes("://") && t.includes("@"),
       aws_access_key: (t) => t.includes("AKIA") || t.includes("ASIA"),
       aws_secret_key: (t) => PREFILTER_AWS_SECRET.test(t),
@@ -2421,6 +2444,7 @@ var init_redaction = __esm({
       stripe_key: (t) => t.includes("_live_") || t.includes("_test_") || t.includes("whsec_"),
       google_api_key: (t) => t.includes("AIza"),
       google_oauth_token: (t) => t.includes("ya29."),
+      google_oauth_secret: (t) => t.includes("GOCSPX-"),
       gitlab_token: (t) => PREFILTER_GITLAB.test(t),
       huggingface_token: (t) => t.includes("hf_"),
       planetscale_token: (t) => t.includes("pscale_"),
@@ -2437,6 +2461,7 @@ var init_redaction = __esm({
       nvidia_nim_key: (t) => t.includes("nvapi-"),
       runcrate_key: (t) => t.includes("rc_live_"),
       cloudflare_token: (t) => t.includes("cfk_") || t.includes("cfut_") || t.includes("cfat_"),
+      tailscale_key: (t) => t.includes("tskey-"),
       groq_key: (t) => t.includes("gsk_"),
       xai_key: (t) => t.includes("xai-"),
       perplexity_key: (t) => t.includes("pplx-"),
@@ -2444,6 +2469,8 @@ var init_redaction = __esm({
       sentry_token: (t) => t.includes("sntry"),
       grafana_token: (t) => t.includes("glsa_") || t.includes("glc_"),
       postman_key: (t) => t.includes("PMAK-"),
+      new_relic_key: (t) => t.includes("NRAK-"),
+      figma_token: (t) => t.includes("figd_"),
       pulumi_token: (t) => t.includes("pul-"),
       doppler_token: (t) => t.includes("dp."),
       heroku_key: (t) => t.includes("HRKU-AA"),
@@ -2472,6 +2499,8 @@ var init_redaction = __esm({
       // the whole header value goes before a vendor pattern can split it with its
       // marker and leave a later cookie in the same header readable.
       { name: "cookie_header", regex: new RegExp(`(?<=(?:\\b(?:set-)?cookie)${OPTIONAL_QUOTE}${BOUNDED_SPACE}[=:]${BOUNDED_SPACE}(?:\\[${BOUNDED_SPACE})?${OPTIONAL_QUOTE})(?![ \\t])${COOKIE_VALUE_CHAR}{4,}`, "gi") },
+      // Its own pattern because `-b` is case-sensitive: curl's `-B` is `--use-ascii`.
+      { name: "curl_cookie", regex: CURL_COOKIE_REGEX },
       // The password in a URL's userinfo: `postgres://app:hunter2@db/prod`,
       // `redis://:hunter2@cache:6379/0`, `https://user:pass@host/repo.git` (what
       // `git remote -v` and a DATABASE_URL print). Only the password is replaced,
@@ -2531,6 +2560,9 @@ var init_redaction = __esm({
       // print-access-token`, `curl -H "Authorization: Bearer …"` lines and token
       // JSON print them; each grants an hour of the account's API access.
       { name: "google_oauth_token", regex: /\bya29\.(?:c\.)?[0-9A-Za-z_-]{20,}(?!\w)/g },
+      // Google OAuth client secrets (`GOCSPX-` + 28 base64url chars), which
+      // `client_secret_*.json` files, `.env` lines and token requests print.
+      { name: "google_oauth_secret", regex: /\bGOCSPX-[A-Za-z0-9_-]{28}(?![\w-])/g },
       // GitLab personal/project/group access tokens (`glpat-`), deploy tokens (`gldt-`),
       // and runner authentication tokens (`glrt-` + 20 chars; newer routable tokens
       // add dot-separated segments), CI/CD job tokens (`glcbt-`), trigger tokens
@@ -2588,6 +2620,11 @@ var init_redaction = __esm({
       // (https://developers.cloudflare.com/fundamentals/api/get-started/token-formats/),
       // which CLOUDFLARE_API_TOKEN lines and `curl` commands print.
       { name: "cloudflare_token", regex: /\bcf(?:k|ut|at)_[A-Za-z0-9_-]{40,}(?!\w)/g },
+      // Tailscale keys: the type, an id and the secret, as in
+      // `tskey-auth-<id>-<secret>`
+      // (https://tailscale.com/docs/reference/key-prefixes), which `tailscale up
+      // --auth-key=…` commands, TS_AUTHKEY lines and Compose files print.
+      { name: "tailscale_key", regex: /\btskey-[a-z]+-[A-Za-z0-9]{6,}-[A-Za-z0-9]{16,}(?!\w)/g },
       // Groq API keys (`gsk_` + 52 alphanumerics) and xAI API keys (`xai-` + 80
       // chars): LLM provider keys that `.env` files, `export GROQ_API_KEY=…` /
       // `XAI_API_KEY=…` lines and `curl -H "Authorization: Bearer …"` commands
@@ -2616,6 +2653,13 @@ var init_redaction = __esm({
       // POSTMAN_API_KEY lines and `newman` / `postman` CLI commands print.
       { name: "grafana_token", regex: /\b(?:glsa_[A-Za-z0-9]{32}_[A-Fa-f0-9]{8}(?!\w)|glc_[A-Za-z0-9+\/]{32,400}={0,2}(?![\w+\/=]))/g },
       { name: "postman_key", regex: /\bPMAK-[a-f0-9]{24}-[a-f0-9]{34}(?!\w)/g },
+      // New Relic user API keys (`NRAK-` + 27 characters), which `newrelic profile
+      // add --apiKey …` and `curl -H 'Api-Key: …'` commands print.
+      { name: "new_relic_key", regex: /\bNRAK-[A-Za-z0-9]{27}(?!\w)/g },
+      // Figma personal access tokens (`figd_` + 40 or more chars), which
+      // FIGMA_API_KEY lines, Figma MCP server configs and `X-Figma-Token`
+      // headers print.
+      { name: "figma_token", regex: /\bfigd_[A-Za-z0-9_-]{40,}(?!\w)/g },
       // Pulumi access tokens (`pul-` + 40 hex), which PULUMI_ACCESS_TOKEN lines,
       // `pulumi login` output and CI configs print. Doppler tokens, which
       // DOPPLER_TOKEN lines and `doppler configure` dumps print, in the formats
@@ -2675,6 +2719,8 @@ var init_redaction = __esm({
       reader("aws", String.raw`\s${SEGMENT}\bssm${GAP}get-parameters?(?:-by-path)?\b(?=${SEGMENT}--with-decryption\b)`),
       // The access key id is no secret and `aws_access_key` covers it.
       reader("aws", String.raw`\s${SEGMENT}\bconfigure${GAP}get\b${SEGMENT}aws_(?:secret_access_key|session_token)\b`),
+      reader("aws", String.raw`\s${SEGMENT}\becr(?:-public)?${GAP}get-(?:login-password|authorization-token)\b`),
+      reader("aws", String.raw`\s${SEGMENT}\bcodeartifact${GAP}get-authorization-token\b`),
       reader("gcloud", String.raw`\s${SEGMENT}\bsecrets${GAP}versions${GAP}access\b`),
       reader("az", String.raw`\s${SEGMENT}\bkeyvault${GAP}secret${GAP}show\b`),
       reader("op", String.raw`${OPTIONS}${GAP}read\b`),
@@ -2683,7 +2729,10 @@ var init_redaction = __esm({
       reader("secret-tool", String.raw`${GAP}lookup\b`),
       reader("vault", String.raw`${OPTIONS}${GAP}(?:read|kv${OPTIONS}${GAP}get)\b`),
       reader("(?:kubectl|oc)", String.raw`\s${SEGMENT}\bget\s${SEGMENT}(?<![\w-])secrets?(?![\w-])`),
-      reader("(?:go)?pass", String.raw`${GAP}show\b`)
+      reader("(?:go|l)?pass", String.raw`${GAP}show\b`),
+      // `git credential fill` and a helper's own `get`, such as `git credential-osxkeychain get`.
+      reader("git", String.raw`${OPTIONS}${GAP}credential(?:${GAP}fill|-[\w-]+${GAP}get)\b`),
+      reader("heroku", String.raw`${GAP}config(?::get)?(?![\w:.-])`)
     ];
     MAX_INPUT_CHARS = 1024 * 1024;
     OVERLAP_CHARS = 64 * 1024;
@@ -3689,6 +3738,7 @@ function detectWorktree(cwd) {
       parentProjectName: path.basename(parentRepoPath)
     };
   }
+  const submoduleWorktree = existsSync9(path.join(gitdirPath, "commondir")) ? { isSubmoduleWorktree: true } : {};
   const submoduleMatch = gitdirPath.match(/^(.+)[/\\]\.git[/\\]modules[/\\](.+)$/s);
   if (submoduleMatch) {
     const parentRepoPath = submoduleMatch[1];
@@ -3697,7 +3747,8 @@ function detectWorktree(cwd) {
       isSubmodule: true,
       worktreeName: path.basename(cwd),
       parentRepoPath,
-      parentProjectName: path.basename(parentRepoPath)
+      parentProjectName: path.basename(parentRepoPath),
+      ...submoduleWorktree
     };
   }
   const worktreeSubmodule = resolveWorktreeSubmodule(gitdirPath);
@@ -3706,7 +3757,8 @@ function detectWorktree(cwd) {
       isWorktree: false,
       isSubmodule: true,
       worktreeName: path.basename(cwd),
-      ...worktreeSubmodule
+      ...worktreeSubmodule,
+      ...submoduleWorktree
     };
   }
   const bareWorktreeMatch = gitdirPath.match(/^(.+)[/\\]worktrees[/\\]([^/\\]+)$/s);
